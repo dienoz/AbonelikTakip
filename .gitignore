@@ -1,0 +1,24 @@
+# Visual Studio & .NET build outputs
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.cache
+
+# Local database & log files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+logs/
+*.log
+
+# Secrets, API keys & local config (ASLA repoya yuklenmez)
+.env
+.env.*
+appsettings.local.json
+secrets.json
+*.secret
