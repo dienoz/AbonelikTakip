@@ -26,6 +26,8 @@ namespace AbonelikTakip.Entities
 
         public string? Aciklama { get; set; }
 
+        public ICollection<OdemeKalemi> OdemeKalemleri { get; set; } = new List<OdemeKalemi>();
+
         public Kategori()
         {
         }
