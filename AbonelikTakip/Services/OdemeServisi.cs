@@ -59,7 +59,37 @@ namespace AbonelikTakip.Services
 
         public List<OdemeKalemi> TumOdemeleriGetir()
         {
-            return _context.OdemeKalemleri.Include(o => o.Kategori).ToList();
+            return _context.OdemeKalemleri
+                .Include(o => o.Kategori)
+                .Include(o => o.OdemeKayitlari)
+                .ToList();
+        }
+
+        public bool BuAyOdendiMi(OdemeKalemi odeme)
+        {
+            foreach (OdemeKaydi kayit in odeme.OdemeKayitlari)
+            {
+                if (kayit.OdemeTarihi.Year == DateTime.Today.Year && kayit.OdemeTarihi.Month == DateTime.Today.Month)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public DateTime? SonOdemeTarihiniGetir(OdemeKalemi odeme)
+        {
+            DateTime? enSonTarih = null;
+            foreach (OdemeKaydi kayit in odeme.OdemeKayitlari)
+            {
+                if (!enSonTarih.HasValue || kayit.OdemeTarihi > enSonTarih.Value)
+                {
+                    enSonTarih = kayit.OdemeTarihi;
+                }
+            }
+
+            return enSonTarih;
         }
 
         public List<OdemeKalemi> YaklasanOdemeleriGetir(int gunSayisi = 7)
@@ -69,7 +99,7 @@ namespace AbonelikTakip.Services
 
             foreach (OdemeKalemi odeme in TumOdemeleriGetir())
             {
-                if (odeme.Durum != OdemeDurumu.Aktif)
+                if (odeme.Durum != OdemeDurumu.Aktif || BuAyOdendiMi(odeme))
                 {
                     continue;
                 }
@@ -122,6 +152,43 @@ namespace AbonelikTakip.Services
             }
 
             _logServisi.BilgiYaz($"Ödeme kaydı eklendi: {odeme.Ad} - {odeme.Tutar:C2}");
+        }
+
+        public void OdemeGeriAl(int odemeKalemiId)
+        {
+            OdemeKalemi? odeme = _context.OdemeKalemleri
+                .Include(o => o.OdemeKayitlari)
+                .FirstOrDefault(o => o.Id == odemeKalemiId);
+
+            if (odeme == null)
+            {
+                throw new GecersizOdemeHatasi("Ödeme kalemi bulunamadı.");
+            }
+
+            OdemeKaydi? sonKayit = odeme.OdemeKayitlari
+                .Where(k => k.OdemeTarihi.Year == DateTime.Today.Year && k.OdemeTarihi.Month == DateTime.Today.Month)
+                .OrderByDescending(k => k.OdemeTarihi)
+                .FirstOrDefault();
+
+            if (sonKayit == null)
+            {
+                throw new GecersizOdemeHatasi("Bu ödeme için bu ay yapılmış bir ödeme kaydı bulunmuyor.");
+            }
+
+            _kayitRepo.Sil(sonKayit.Id);
+
+            if (odeme is TaksitliOdeme taksitli && taksitli.OdenenTaksitSayisi > 0)
+            {
+                taksitli.OdenenTaksitSayisi--;
+                if (taksitli.Durum == OdemeDurumu.Tamamlandi && taksitli.KalanTaksitSayisi > 0)
+                {
+                    taksitli.Durum = OdemeDurumu.Aktif;
+                }
+
+                _odemeRepo.Guncelle(taksitli);
+            }
+
+            _logServisi.BilgiYaz($"Ödeme kaydı geri alındı (ödenmedi): {odeme.Ad}");
         }
 
         public List<OdemeKaydi> OdemeGecmisiniGetir()

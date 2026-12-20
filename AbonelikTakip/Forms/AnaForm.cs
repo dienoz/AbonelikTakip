@@ -14,6 +14,8 @@ using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraGrid.Views.Grid.ViewInfo;
+using DevExpress.XtraPrinting;
 using DevExpress.XtraTab;
 
 namespace AbonelikTakip.Forms
@@ -26,8 +28,11 @@ namespace AbonelikTakip.Forms
         public string KategoriAdi { get; set; } = string.Empty;
         public decimal Tutar { get; set; }
         public decimal AylikMaliyet { get; set; }
-        public OdemePeriyodu Periyot { get; set; }
+        public string PeriyotMetin { get; set; } = string.Empty;
         public OdemeDurumu Durum { get; set; }
+        public string DurumMetin { get; set; } = string.Empty;
+        public string BuAyOdemeDurumu { get; set; } = string.Empty;
+        public DateTime? SonOdemeTarihi { get; set; }
         public DateTime SonrakiOdemeTarihi { get; set; }
         public string OzetBilgi { get; set; } = string.Empty;
     }
@@ -49,9 +54,11 @@ namespace AbonelikTakip.Forms
         private readonly AiAsistanServisi _aiServisi;
 
         private List<OdemeKalemi> _mevcutOdemeler = new List<OdemeKalemi>();
+        private bool _satirSecili;
 
         private LabelControl _lblAylikToplamDeger = null!;
         private LabelControl _lblAktifSayiDeger = null!;
+        private LabelControl _lblAktifAltBilgi = null!;
         private LabelControl _lblYaklasanSayiDeger = null!;
         private SpinEdit _spnButceLimiti = null!;
 
@@ -64,11 +71,12 @@ namespace AbonelikTakip.Forms
         private GridView _gridViewGecmis = null!;
         private ChartControl _chartKategori = null!;
 
-        private TextEdit _txtApiAnahtar = null!;
         private LabelControl _lblApiDurum = null!;
         private TextEdit _txtAiSoru = null!;
         private MemoEdit _txtAiYanit = null!;
         private SimpleButton _btnAiAnaliz = null!;
+        private SimpleButton _btnAiTasarruf = null!;
+        private SimpleButton _btnAiTemizle = null!;
         private SimpleButton _btnAiSor = null!;
 
         public AnaForm()
@@ -95,7 +103,7 @@ namespace AbonelikTakip.Forms
 
             PanelControl pnlUst = new PanelControl();
             pnlUst.Dock = DockStyle.Top;
-            pnlUst.Height = 124;
+            pnlUst.Height = 130;
             pnlUst.BorderStyle = BorderStyles.NoBorder;
             pnlUst.Padding = new Padding(12, 10, 12, 10);
 
@@ -110,7 +118,7 @@ namespace AbonelikTakip.Forms
 
             _lblAylikToplamDeger = KpiKartiEkle(kpiTablo, 0, "Aylık Toplam Maliyet", "0,00 TL");
             KpiButceKartiEkle(kpiTablo, 1);
-            _lblAktifSayiDeger = KpiKartiEkle(kpiTablo, 2, "Aktif Ödeme Kalemi", "0");
+            _lblAktifSayiDeger = KpiAktifKartiEkle(kpiTablo, 2);
             _lblYaklasanSayiDeger = KpiKartiEkle(kpiTablo, 3, "7 Gün İçinde Ödeme", "0");
 
             pnlUst.Controls.Add(kpiTablo);
@@ -126,14 +134,15 @@ namespace AbonelikTakip.Forms
             butonAkis.WrapContents = false;
             butonAkis.AutoScroll = true;
 
-            ButonEkle(butonAkis, "Yeni Ödeme Ekle", 160, BtnYeniEkle_Click, true);
-            ButonEkle(butonAkis, "Düzenle", 100, BtnDuzenle_Click);
-            ButonEkle(butonAkis, "Sil", 80, BtnSil_Click);
-            ButonEkle(butonAkis, "Ödendi İşaretle", 145, BtnOdendiIsaretle_Click);
-            ButonEkle(butonAkis, "Kategori Ekle", 130, BtnKategoriEkle_Click);
-            ButonEkle(butonAkis, "PDF Aktar", 105, BtnPdfAktar_Click);
-            ButonEkle(butonAkis, "Excel Aktar", 110, BtnExcelAktar_Click);
-            ButonEkle(butonAkis, "CSV Aktar", 105, BtnCsvAktar_Click);
+            ButonEkle(butonAkis, "Yeni Ödeme", 125, BtnYeniEkle_Click);
+            ButonEkle(butonAkis, "Düzenle", 88, BtnDuzenle_Click);
+            ButonEkle(butonAkis, "Sil", 68, BtnSil_Click);
+            ButonEkle(butonAkis, "Ödendi", 88, BtnOdendiIsaretle_Click);
+            ButonEkle(butonAkis, "Ödenmedi", 98, BtnOdenmediIsaretle_Click);
+            ButonEkle(butonAkis, "Kategori Ekle", 118, BtnKategoriEkle_Click);
+            ButonEkle(butonAkis, "PDF", 68, BtnPdfAktar_Click);
+            ButonEkle(butonAkis, "Excel", 72, BtnExcelAktar_Click);
+            ButonEkle(butonAkis, "CSV", 68, BtnCsvAktar_Click);
 
             pnlArac.Controls.Add(butonAkis);
 
@@ -189,6 +198,38 @@ namespace AbonelikTakip.Forms
             return lblDeger;
         }
 
+        private LabelControl KpiAktifKartiEkle(TableLayoutPanel tablo, int sutun)
+        {
+            PanelControl kart = new PanelControl();
+            kart.Dock = DockStyle.Fill;
+            kart.Margin = new Padding(4);
+            kart.Padding = new Padding(12, 8, 12, 8);
+
+            LabelControl lblBaslik = new LabelControl();
+            lblBaslik.Text = "Aktif Ödeme Kalemi";
+            lblBaslik.Appearance.Font = new Font("Segoe UI", 9, FontStyle.Regular);
+            lblBaslik.Appearance.ForeColor = Color.DimGray;
+            lblBaslik.Location = new Point(12, 10);
+
+            LabelControl lblDeger = new LabelControl();
+            lblDeger.Text = "0";
+            lblDeger.Appearance.Font = new Font("Segoe UI", 16, FontStyle.Bold);
+            lblDeger.Location = new Point(12, 34);
+
+            _lblAktifAltBilgi = new LabelControl();
+            _lblAktifAltBilgi.Text = "0 ödendi · 0 ödenmedi";
+            _lblAktifAltBilgi.Appearance.Font = new Font("Segoe UI", 9, FontStyle.Regular);
+            _lblAktifAltBilgi.Appearance.ForeColor = Color.DimGray;
+            _lblAktifAltBilgi.Location = new Point(12, 68);
+
+            kart.Controls.Add(lblBaslik);
+            kart.Controls.Add(lblDeger);
+            kart.Controls.Add(_lblAktifAltBilgi);
+            tablo.Controls.Add(kart, sutun, 0);
+
+            return lblDeger;
+        }
+
         private void KpiButceKartiEkle(TableLayoutPanel tablo, int sutun)
         {
             PanelControl kart = new PanelControl();
@@ -222,16 +263,12 @@ namespace AbonelikTakip.Forms
             tablo.Controls.Add(kart, sutun, 0);
         }
 
-        private void ButonEkle(FlowLayoutPanel panel, string metin, int genislik, EventHandler tiklama, bool vurgu = false)
+        private void ButonEkle(FlowLayoutPanel panel, string metin, int genislik, EventHandler tiklama)
         {
             SimpleButton buton = new SimpleButton();
             buton.Text = metin;
             buton.Size = new Size(genislik, 36);
             buton.Margin = new Padding(0, 0, 8, 0);
-            if (vurgu)
-            {
-                buton.Appearance.Font = new Font("Segoe UI", 9, FontStyle.Bold);
-            }
             buton.Click += tiklama;
             panel.Controls.Add(buton);
         }
@@ -245,14 +282,19 @@ namespace AbonelikTakip.Forms
             _gridOdemeler.MainView = _gridViewOdemeler;
 
             _gridViewOdemeler.OptionsBehavior.Editable = false;
+            _gridViewOdemeler.OptionsSelection.EnableAppearanceFocusedCell = false;
+            _gridViewOdemeler.OptionsSelection.EnableAppearanceFocusedRow = false;
+            _gridViewOdemeler.FocusRectStyle = DrawFocusRectStyle.None;
             _gridViewOdemeler.OptionsFind.AlwaysVisible = true;
             _gridViewOdemeler.OptionsFind.FindNullPrompt = "Ödeme ara...";
             _gridViewOdemeler.GroupPanelText = "Gruplamak için bir sütun başlığını buraya sürükleyin";
             _gridViewOdemeler.OptionsView.ShowAutoFilterRow = true;
             _gridViewOdemeler.OptionsView.ShowFooter = true;
             _gridViewOdemeler.OptionsView.ColumnAutoWidth = true;
+            _gridViewOdemeler.MouseDown += GridViewOdemeler_MouseDown;
             _gridViewOdemeler.DoubleClick += GridViewOdemeler_DoubleClick;
             _gridViewOdemeler.RowStyle += GridViewOdemeler_RowStyle;
+            _gridViewOdemeler.CustomColumnDisplayText += GridViewOdemeler_CustomColumnDisplayText;
 
             sayfa.Controls.Add(_gridOdemeler);
         }
@@ -315,61 +357,92 @@ namespace AbonelikTakip.Forms
             anaPanel.BorderStyle = BorderStyles.NoBorder;
             anaPanel.Padding = new Padding(12);
 
-            PanelControl ustPanel = new PanelControl();
-            ustPanel.Dock = DockStyle.Top;
-            ustPanel.Height = 108;
-            ustPanel.BorderStyle = BorderStyles.NoBorder;
+            TableLayoutPanel ustBar = new TableLayoutPanel();
+            ustBar.Dock = DockStyle.Top;
+            ustBar.Height = 48;
+            ustBar.ColumnCount = 2;
+            ustBar.RowCount = 1;
+            ustBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            ustBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-            LabelControl lblAnahtar = new LabelControl();
-            lblAnahtar.Text = "Gemini API Anahtarı:";
-            lblAnahtar.Location = new Point(4, 12);
-
-            _txtApiAnahtar = new TextEdit();
-            _txtApiAnahtar.Location = new Point(150, 8);
-            _txtApiAnahtar.Size = new Size(340, 26);
-            _txtApiAnahtar.Properties.PasswordChar = '*';
-
-            SimpleButton btnAnahtarUygula = new SimpleButton();
-            btnAnahtarUygula.Text = "Anahtarı Uygula";
-            btnAnahtarUygula.Location = new Point(500, 7);
-            btnAnahtarUygula.Size = new Size(135, 28);
-            btnAnahtarUygula.Click += BtnAnahtarUygula_Click;
-
-            _lblApiDurum = new LabelControl();
-            _lblApiDurum.Location = new Point(650, 12);
+            FlowLayoutPanel solButonlar = new FlowLayoutPanel();
+            solButonlar.Dock = DockStyle.Fill;
+            solButonlar.WrapContents = false;
 
             _btnAiAnaliz = new SimpleButton();
             _btnAiAnaliz.Text = "Harcamalarımı Analiz Et";
-            _btnAiAnaliz.Location = new Point(4, 52);
-            _btnAiAnaliz.Size = new Size(210, 36);
+            _btnAiAnaliz.Size = new Size(190, 34);
+            _btnAiAnaliz.Margin = new Padding(0, 0, 8, 0);
             _btnAiAnaliz.Click += BtnAiAnaliz_Click;
 
+            _btnAiTasarruf = new SimpleButton();
+            _btnAiTasarruf.Text = "Tasarruf Önerisi";
+            _btnAiTasarruf.Size = new Size(140, 34);
+            _btnAiTasarruf.Margin = new Padding(0, 0, 8, 0);
+            _btnAiTasarruf.Click += BtnAiTasarruf_Click;
+
+            _btnAiTemizle = new SimpleButton();
+            _btnAiTemizle.Text = "Temizle";
+            _btnAiTemizle.Size = new Size(90, 34);
+            _btnAiTemizle.Click += BtnAiTemizle_Click;
+
+            solButonlar.Controls.Add(_btnAiAnaliz);
+            solButonlar.Controls.Add(_btnAiTasarruf);
+            solButonlar.Controls.Add(_btnAiTemizle);
+
+            FlowLayoutPanel sagAyar = new FlowLayoutPanel();
+            sagAyar.AutoSize = true;
+            sagAyar.WrapContents = false;
+            sagAyar.Dock = DockStyle.Fill;
+
+            _lblApiDurum = new LabelControl();
+            _lblApiDurum.Margin = new Padding(8, 10, 10, 0);
+
+            SimpleButton btnApiAnahtar = new SimpleButton();
+            btnApiAnahtar.Text = "API Anahtarı";
+            btnApiAnahtar.Size = new Size(110, 34);
+            btnApiAnahtar.Click += BtnAnahtarAyarla_Click;
+
+            sagAyar.Controls.Add(_lblApiDurum);
+            sagAyar.Controls.Add(btnApiAnahtar);
+
+            ustBar.Controls.Add(solButonlar, 0, 0);
+            ustBar.Controls.Add(sagAyar, 1, 0);
+
+            TableLayoutPanel altBar = new TableLayoutPanel();
+            altBar.Dock = DockStyle.Bottom;
+            altBar.Height = 52;
+            altBar.Padding = new Padding(0, 8, 0, 0);
+            altBar.ColumnCount = 2;
+            altBar.RowCount = 1;
+            altBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            altBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+
             _txtAiSoru = new TextEdit();
-            _txtAiSoru.Location = new Point(226, 56);
-            _txtAiSoru.Size = new Size(540, 28);
-            _txtAiSoru.Properties.NullValuePrompt = "Örn: Hangi aboneliklerimi iptal edersem aylık bütçeme inerim?";
+            _txtAiSoru.Dock = DockStyle.Fill;
+            _txtAiSoru.Properties.Appearance.Font = new Font("Segoe UI", 10, FontStyle.Regular);
+            _txtAiSoru.Properties.NullValuePrompt = "Ödemeleriniz hakkında bir soru yazın ve Enter'a basın...";
+            _txtAiSoru.KeyDown += TxtAiSoru_KeyDown;
 
             _btnAiSor = new SimpleButton();
-            _btnAiSor.Text = "Sor";
-            _btnAiSor.Location = new Point(778, 52);
-            _btnAiSor.Size = new Size(100, 36);
+            _btnAiSor.Text = "Gönder";
+            _btnAiSor.Dock = DockStyle.Fill;
+            _btnAiSor.Margin = new Padding(8, 0, 0, 0);
             _btnAiSor.Click += BtnAiSor_Click;
 
-            ustPanel.Controls.Add(lblAnahtar);
-            ustPanel.Controls.Add(_txtApiAnahtar);
-            ustPanel.Controls.Add(btnAnahtarUygula);
-            ustPanel.Controls.Add(_lblApiDurum);
-            ustPanel.Controls.Add(_btnAiAnaliz);
-            ustPanel.Controls.Add(_txtAiSoru);
-            ustPanel.Controls.Add(_btnAiSor);
+            altBar.Controls.Add(_txtAiSoru, 0, 0);
+            altBar.Controls.Add(_btnAiSor, 1, 0);
 
             _txtAiYanit = new MemoEdit();
             _txtAiYanit.Dock = DockStyle.Fill;
             _txtAiYanit.Properties.ReadOnly = true;
-            _txtAiYanit.Properties.Appearance.Font = new Font("Segoe UI", 10, FontStyle.Regular);
+            _txtAiYanit.Properties.ScrollBars = ScrollBars.Vertical;
+            _txtAiYanit.Properties.Appearance.Font = new Font("Segoe UI", 10.5f, FontStyle.Regular);
+            _txtAiYanit.Text = "Merhaba! Yukarıdaki butonlarla tüm ödemelerinizi analiz ettirebilir veya aşağıdaki kutudan doğrudan soru sorabilirsiniz." + Environment.NewLine + Environment.NewLine;
 
             anaPanel.Controls.Add(_txtAiYanit);
-            anaPanel.Controls.Add(ustPanel);
+            anaPanel.Controls.Add(altBar);
+            anaPanel.Controls.Add(ustBar);
             sayfa.Controls.Add(anaPanel);
 
             ApiDurumEtiketiniGuncelle();
@@ -379,12 +452,12 @@ namespace AbonelikTakip.Forms
         {
             if (_aiServisi.ApiAnahtariTanimliMi())
             {
-                _lblApiDurum.Text = "Durum: API anahtarı hazır";
+                _lblApiDurum.Text = "API Hazır";
                 _lblApiDurum.Appearance.ForeColor = Color.ForestGreen;
             }
             else
             {
-                _lblApiDurum.Text = "Durum: Anahtar tanımlı değil";
+                _lblApiDurum.Text = "API Anahtarı Yok";
                 _lblApiDurum.Appearance.ForeColor = Color.Firebrick;
             }
         }
@@ -398,6 +471,8 @@ namespace AbonelikTakip.Forms
             List<OdemeListeSatiri> anaListe = SatirlaraDonustur(_mevcutOdemeler);
             _gridOdemeler.DataSource = anaListe;
             AnaTabloSutunlariniAyarla();
+            _satirSecili = false;
+            _gridViewOdemeler.OptionsSelection.EnableAppearanceFocusedRow = false;
 
             _gridYaklasan.DataSource = SatirlaraDonustur(yaklasanlar);
             YaklasanTabloSutunlariniAyarla();
@@ -444,8 +519,19 @@ namespace AbonelikTakip.Forms
                 satir.KategoriAdi = kategoriAdi;
                 satir.Tutar = odeme.Tutar;
                 satir.AylikMaliyet = odeme.AylikMaliyetHesapla();
-                satir.Periyot = odeme.Periyot;
+                satir.PeriyotMetin = PeriyotMetnineCevir(odeme.Periyot);
                 satir.Durum = odeme.Durum;
+                satir.DurumMetin = DurumMetnineCevir(odeme.Durum);
+                if (_odemeServisi.BuAyOdendiMi(odeme))
+                {
+                    satir.BuAyOdemeDurumu = "Ödendi";
+                }
+                else
+                {
+                    satir.BuAyOdemeDurumu = "Ödenmedi";
+                }
+
+                satir.SonOdemeTarihi = _odemeServisi.SonOdemeTarihiniGetir(odeme);
                 satir.SonrakiOdemeTarihi = odeme.SonrakiOdemeTarihiHesapla();
                 satir.OzetBilgi = odeme.OzetBilgi();
                 liste.Add(satir);
@@ -454,24 +540,55 @@ namespace AbonelikTakip.Forms
             return liste;
         }
 
+        private string PeriyotMetnineCevir(OdemePeriyodu periyot)
+        {
+            if (periyot == OdemePeriyodu.Aylik)
+            {
+                return "Aylık";
+            }
+            if (periyot == OdemePeriyodu.UcAylik)
+            {
+                return "3 Aylık";
+            }
+            if (periyot == OdemePeriyodu.AltiAylik)
+            {
+                return "6 Aylık";
+            }
+
+            return "Yıllık";
+        }
+
+        private string DurumMetnineCevir(OdemeDurumu durum)
+        {
+            if (durum == OdemeDurumu.Aktif)
+            {
+                return "Aktif";
+            }
+            if (durum == OdemeDurumu.Pasif)
+            {
+                return "Pasif";
+            }
+
+            return "Tamamlandı";
+        }
+
         private void AnaTabloSutunlariniAyarla()
         {
             _gridViewOdemeler.PopulateColumns();
 
-            GridColumn? colId = _gridViewOdemeler.Columns["Id"];
-            if (colId != null)
-            {
-                colId.Visible = false;
-            }
+            SutunGizle(_gridViewOdemeler, "Id");
+            SutunGizle(_gridViewOdemeler, "Durum");
 
             SutunBaslikAyarla(_gridViewOdemeler, "Ad", "Ödeme Adı");
             SutunBaslikAyarla(_gridViewOdemeler, "OdemeTuru", "Tür");
             SutunBaslikAyarla(_gridViewOdemeler, "KategoriAdi", "Kategori");
             SutunParaAyarla(_gridViewOdemeler, "Tutar", "Tutar");
             SutunParaAyarla(_gridViewOdemeler, "AylikMaliyet", "Aylık Maliyet");
-            SutunBaslikAyarla(_gridViewOdemeler, "Periyot", "Periyot");
-            SutunBaslikAyarla(_gridViewOdemeler, "Durum", "Durum");
-            SutunBaslikAyarla(_gridViewOdemeler, "SonrakiOdemeTarihi", "Sonraki Ödeme");
+            SutunBaslikAyarla(_gridViewOdemeler, "PeriyotMetin", "Periyot");
+            SutunBaslikAyarla(_gridViewOdemeler, "DurumMetin", "Durum");
+            SutunBaslikAyarla(_gridViewOdemeler, "BuAyOdemeDurumu", "Bu Ay");
+            SutunTarihAyarla(_gridViewOdemeler, "SonOdemeTarihi", "Son Ödeme", "dd.MM.yyyy");
+            SutunTarihAyarla(_gridViewOdemeler, "SonrakiOdemeTarihi", "Sonraki Ödeme", "dd.MM.yyyy");
             SutunBaslikAyarla(_gridViewOdemeler, "OzetBilgi", "Özet");
 
             GridColumn? colAylik = _gridViewOdemeler.Columns["AylikMaliyet"];
@@ -483,10 +600,32 @@ namespace AbonelikTakip.Forms
             }
 
             SutunGenislikAyarla(_gridViewOdemeler, "Tutar", 105);
+            SutunGenislikAyarla(_gridViewOdemeler, "BuAyOdemeDurumu", 90);
+            SutunGenislikAyarla(_gridViewOdemeler, "SonOdemeTarihi", 105);
             SutunGenislikAyarla(_gridViewOdemeler, "SonrakiOdemeTarihi", 125);
             SutunGenislikAyarla(_gridViewOdemeler, "OzetBilgi", 220);
 
             _gridViewOdemeler.BestFitColumns();
+        }
+
+        private void SutunGizle(GridView view, string alanAdi)
+        {
+            GridColumn? col = view.Columns[alanAdi];
+            if (col != null)
+            {
+                col.Visible = false;
+            }
+        }
+
+        private void SutunTarihAyarla(GridView view, string alanAdi, string baslik, string format)
+        {
+            GridColumn? col = view.Columns[alanAdi];
+            if (col != null)
+            {
+                col.Caption = baslik;
+                col.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
+                col.DisplayFormat.FormatString = format;
+            }
         }
 
         private void SutunGenislikAyarla(GridView view, string alanAdi, int minGenislik)
@@ -501,14 +640,10 @@ namespace AbonelikTakip.Forms
         private void YaklasanTabloSutunlariniAyarla()
         {
             _gridViewYaklasan.PopulateColumns();
-            string[] gizlenecekler = new string[] { "Id", "Periyot", "Durum", "OzetBilgi" };
+            string[] gizlenecekler = new string[] { "Id", "PeriyotMetin", "Durum", "DurumMetin", "BuAyOdemeDurumu", "SonOdemeTarihi", "OzetBilgi" };
             foreach (string ad in gizlenecekler)
             {
-                GridColumn? col = _gridViewYaklasan.Columns[ad];
-                if (col != null)
-                {
-                    col.Visible = false;
-                }
+                SutunGizle(_gridViewYaklasan, ad);
             }
 
             SutunBaslikAyarla(_gridViewYaklasan, "Ad", "Ödeme Adı");
@@ -516,21 +651,17 @@ namespace AbonelikTakip.Forms
             SutunBaslikAyarla(_gridViewYaklasan, "KategoriAdi", "Kategori");
             SutunParaAyarla(_gridViewYaklasan, "Tutar", "Tutar");
             SutunParaAyarla(_gridViewYaklasan, "AylikMaliyet", "Aylık");
-            SutunBaslikAyarla(_gridViewYaklasan, "SonrakiOdemeTarihi", "Tarih");
+            SutunTarihAyarla(_gridViewYaklasan, "SonrakiOdemeTarihi", "Tarih", "dd.MM.yyyy");
         }
 
         private void GecmisTabloSutunlariniAyarla()
         {
             _gridViewGecmis.PopulateColumns();
-            GridColumn? colId = _gridViewGecmis.Columns["Id"];
-            if (colId != null)
-            {
-                colId.Visible = false;
-            }
+            SutunGizle(_gridViewGecmis, "Id");
 
             SutunBaslikAyarla(_gridViewGecmis, "OdemeAdi", "Ödeme Adı");
             SutunParaAyarla(_gridViewGecmis, "OdenenTutar", "Ödenen Tutar");
-            SutunBaslikAyarla(_gridViewGecmis, "OdemeTarihi", "Ödeme Tarihi");
+            SutunTarihAyarla(_gridViewGecmis, "OdemeTarihi", "Ödeme Tarihi", "dd.MM.yyyy HH:mm");
             SutunBaslikAyarla(_gridViewGecmis, "Aciklama", "Açıklama");
         }
 
@@ -559,6 +690,18 @@ namespace AbonelikTakip.Forms
             _chartKategori.Series.Clear();
             Dictionary<string, decimal> dagilim = _odemeServisi.KategoriBazliAylikDagilim();
 
+            if (_chartKategori.Titles.Count > 0)
+            {
+                if (dagilim.Count == 0)
+                {
+                    _chartKategori.Titles[0].Text = "Kategori Bazlı Aylık Maliyet Dağılımı (Henüz veri yok)";
+                }
+                else
+                {
+                    _chartKategori.Titles[0].Text = "Kategori Bazlı Aylık Maliyet Dağılımı";
+                }
+            }
+
             Series seri = new Series("Kategoriler", ViewType.Doughnut);
             foreach (KeyValuePair<string, decimal> kalem in dagilim)
             {
@@ -584,20 +727,36 @@ namespace AbonelikTakip.Forms
             }
 
             int aktifSayi = 0;
+            int odenenAktif = 0;
+            int bekleyenAktif = 0;
             foreach (OdemeKalemi odeme in _mevcutOdemeler)
             {
                 if (odeme.Durum == OdemeDurumu.Aktif)
                 {
                     aktifSayi++;
+                    if (_odemeServisi.BuAyOdendiMi(odeme))
+                    {
+                        odenenAktif++;
+                    }
+                    else
+                    {
+                        bekleyenAktif++;
+                    }
                 }
             }
 
             _lblAktifSayiDeger.Text = aktifSayi.ToString();
+            _lblAktifAltBilgi.Text = $"{odenenAktif} ödendi · {bekleyenAktif} ödenmedi";
             _lblYaklasanSayiDeger.Text = yaklasanSayi.ToString();
         }
 
         private OdemeKalemi? SeciliOdemeyiGetir()
         {
+            if (!_satirSecili || _gridViewOdemeler.FocusedRowHandle < 0)
+            {
+                return null;
+            }
+
             object? satirObj = _gridViewOdemeler.GetFocusedRow();
             if (satirObj is OdemeListeSatiri satir)
             {
@@ -636,6 +795,11 @@ namespace AbonelikTakip.Forms
                 {
                     e.Appearance.ForeColor = Color.Gray;
                 }
+                else if (satir.BuAyOdemeDurumu == "Ödendi")
+                {
+                    e.Appearance.BackColor = Color.FromArgb(232, 245, 233);
+                    e.Appearance.ForeColor = Color.FromArgb(27, 94, 32);
+                }
                 else if (satir.SonrakiOdemeTarihi <= DateTime.Today.AddDays(3))
                 {
                     e.Appearance.BackColor = Color.FromArgb(255, 248, 225);
@@ -643,9 +807,39 @@ namespace AbonelikTakip.Forms
             }
         }
 
+        private void GridViewOdemeler_CustomColumnDisplayText(object sender, DevExpress.XtraGrid.Views.Base.CustomColumnDisplayTextEventArgs e)
+        {
+            if (e.Column.FieldName == "SonOdemeTarihi" && e.Value == null)
+            {
+                e.DisplayText = "-";
+            }
+        }
+
+        private void GridViewOdemeler_MouseDown(object? sender, MouseEventArgs e)
+        {
+            GridHitInfo hit = _gridViewOdemeler.CalcHitInfo(e.Location);
+            if (hit.InRowCell && hit.RowHandle >= 0)
+            {
+                _satirSecili = true;
+                _gridViewOdemeler.OptionsSelection.EnableAppearanceFocusedRow = true;
+            }
+            else if (!hit.InColumn && !hit.InColumnPanel)
+            {
+                _satirSecili = false;
+                _gridViewOdemeler.OptionsSelection.EnableAppearanceFocusedRow = false;
+                _gridViewOdemeler.ClearSelection();
+                _gridViewOdemeler.FocusedRowHandle = GridControl.InvalidRowHandle;
+            }
+        }
+
         private void GridViewOdemeler_DoubleClick(object? sender, EventArgs e)
         {
-            BtnDuzenle_Click(sender, e);
+            Point nokta = _gridOdemeler.PointToClient(Control.MousePosition);
+            GridHitInfo hit = _gridViewOdemeler.CalcHitInfo(nokta);
+            if (hit.InRowCell && hit.RowHandle >= 0)
+            {
+                BtnDuzenle_Click(sender, e);
+            }
         }
 
         private void BtnButceGuncelle_Click(object? sender, EventArgs e)
@@ -726,6 +920,20 @@ namespace AbonelikTakip.Forms
                 return;
             }
 
+            if (_odemeServisi.BuAyOdendiMi(secili))
+            {
+                DialogResult tekrarOnay = XtraMessageBox.Show(
+                    $"'{secili.Ad}' bu ay zaten ödenmiş görünüyor. Yine de yeni ödeme kaydı eklemek istiyor musunuz?",
+                    "Ödeme Onayı",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+
+                if (tekrarOnay != DialogResult.Yes)
+                {
+                    return;
+                }
+            }
+
             try
             {
                 _odemeServisi.OdemeYapildiIsaretle(secili.Id, "Kullanıcı tarafından ödendi işaretlendi");
@@ -739,6 +947,49 @@ namespace AbonelikTakip.Forms
             catch (Exception ex)
             {
                 _logServisi.HataYaz($"Ödeme işaretleme hatası: {ex.Message}");
+                XtraMessageBox.Show($"İşlem sırasında hata oluştu: {ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void BtnOdenmediIsaretle_Click(object? sender, EventArgs e)
+        {
+            OdemeKalemi? secili = SeciliOdemeyiGetir();
+            if (secili == null)
+            {
+                XtraMessageBox.Show("Lütfen ödenmedi olarak işaretlemek istediğiniz kalemi seçin.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            if (!_odemeServisi.BuAyOdendiMi(secili))
+            {
+                XtraMessageBox.Show($"'{secili.Ad}' bu ay zaten ödenmedi görünüyor.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            DialogResult onay = XtraMessageBox.Show(
+                $"'{secili.Ad}' için bu ay yapılan son ödeme kaydı geri alınıp ödenmedi olarak işaretlensin mi?",
+                "Ödenmedi İşaretle",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+
+            if (onay != DialogResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                _odemeServisi.OdemeGeriAl(secili.Id);
+                VerileriYenile();
+                XtraMessageBox.Show($"'{secili.Ad}' ödenmedi olarak işaretlendi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (GecersizOdemeHatasi ex)
+            {
+                XtraMessageBox.Show(ex.Message, "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception ex)
+            {
+                _logServisi.HataYaz($"Ödeme geri alma hatası: {ex.Message}");
                 XtraMessageBox.Show($"İşlem sırasında hata oluştu: {ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -770,9 +1021,29 @@ namespace AbonelikTakip.Forms
             diyalog.FileName = $"Odemeler_{DateTime.Today:yyyyMMdd}.pdf";
             if (diyalog.ShowDialog(this) == DialogResult.OK)
             {
-                _gridViewOdemeler.ExportToPdf(diyalog.FileName);
-                _logServisi.BilgiYaz($"PDF dışa aktarıldı: {diyalog.FileName}");
-                XtraMessageBox.Show("PDF dosyası oluşturuldu.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                bool eskiAutoWidth = _gridViewOdemeler.OptionsPrint.AutoWidth;
+                try
+                {
+                    _gridViewOdemeler.OptionsPrint.AutoWidth = false;
+                    _gridViewOdemeler.OptionsPrint.UsePrintStyles = true;
+                    _gridViewOdemeler.BestFitColumns();
+
+                    using PrintingSystem ps = new PrintingSystem();
+                    using PrintableComponentLink link = new PrintableComponentLink(ps);
+                    link.Component = _gridOdemeler;
+                    link.Landscape = true;
+                    link.Margins = new System.Drawing.Printing.Margins(30, 30, 140, 40);
+                    link.CreateDocument();
+                    ps.Document.AutoFitToPagesWidth = 1;
+                    link.ExportToPdf(diyalog.FileName);
+
+                    _logServisi.BilgiYaz($"PDF dışa aktarıldı: {diyalog.FileName}");
+                    XtraMessageBox.Show("PDF dosyası oluşturuldu.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                finally
+                {
+                    _gridViewOdemeler.OptionsPrint.AutoWidth = eskiAutoWidth;
+                }
             }
         }
 
@@ -802,28 +1073,60 @@ namespace AbonelikTakip.Forms
             }
         }
 
-        private void BtnAnahtarUygula_Click(object? sender, EventArgs e)
+        private void BtnAnahtarAyarla_Click(object? sender, EventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(_txtApiAnahtar.Text))
+            string? girilen = XtraInputBox.Show("Gemini API anahtarınızı girin:", "API Anahtarı Ayarla", string.Empty);
+            if (string.IsNullOrWhiteSpace(girilen))
             {
-                XtraMessageBox.Show("Lütfen geçerli bir API anahtarı girin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            _aiServisi.ApiAnahtariAyarla(_txtApiAnahtar.Text);
-            _txtApiAnahtar.Text = string.Empty;
+            _aiServisi.ApiAnahtariAyarla(girilen);
             ApiDurumEtiketiniGuncelle();
+        }
+
+        private void TxtAiSoru_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter && _btnAiSor.Enabled)
+            {
+                e.SuppressKeyPress = true;
+                BtnAiSor_Click(sender, EventArgs.Empty);
+            }
+        }
+
+        private void SohbeteMesajEkle(string gonderen, string mesaj)
+        {
+            _txtAiYanit.Text += $"{gonderen}:{Environment.NewLine}{mesaj}{Environment.NewLine}{Environment.NewLine}";
+            _txtAiYanit.SelectionStart = _txtAiYanit.Text.Length;
+            _txtAiYanit.ScrollToCaret();
         }
 
         private async void BtnAiAnaliz_Click(object? sender, EventArgs e)
         {
             AiButonlariniAyarla(false);
-            _txtAiYanit.Text = "Yapay zeka ödemelerinizi analiz ediyor, lütfen bekleyin...";
+            SohbeteMesajEkle("Siz", "Harcamalarımı analiz et");
 
             try
             {
                 string yanit = await _aiServisi.HarcamaAnaliziYapAsync(_mevcutOdemeler, _odemeServisi.AylikButceLimiti);
-                _txtAiYanit.Text = yanit;
+                SohbeteMesajEkle("Asistan", yanit);
+            }
+            finally
+            {
+                AiButonlariniAyarla(true);
+            }
+        }
+
+        private async void BtnAiTasarruf_Click(object? sender, EventArgs e)
+        {
+            AiButonlariniAyarla(false);
+            string soru = "Hangi aboneliklerimi iptal edersem veya düzenlersem en çok tasarruf ederim?";
+            SohbeteMesajEkle("Siz", soru);
+
+            try
+            {
+                string yanit = await _aiServisi.SoruSorAsync(soru, _mevcutOdemeler, _odemeServisi.AylikButceLimiti);
+                SohbeteMesajEkle("Asistan", yanit);
             }
             finally
             {
@@ -833,24 +1136,39 @@ namespace AbonelikTakip.Forms
 
         private async void BtnAiSor_Click(object? sender, EventArgs e)
         {
+            string soru = _txtAiSoru.Text.Trim();
+            if (string.IsNullOrWhiteSpace(soru))
+            {
+                return;
+            }
+
+            _txtAiSoru.Text = string.Empty;
             AiButonlariniAyarla(false);
-            _txtAiYanit.Text = "Yapay zeka yanıt hazırlıyor, lütfen bekleyin...";
+            SohbeteMesajEkle("Siz", soru);
 
             try
             {
-                string yanit = await _aiServisi.SoruSorAsync(_txtAiSoru.Text, _mevcutOdemeler, _odemeServisi.AylikButceLimiti);
-                _txtAiYanit.Text = yanit;
+                string yanit = await _aiServisi.SoruSorAsync(soru, _mevcutOdemeler, _odemeServisi.AylikButceLimiti);
+                SohbeteMesajEkle("Asistan", yanit);
             }
             finally
             {
                 AiButonlariniAyarla(true);
+                _txtAiSoru.Focus();
             }
+        }
+
+        private void BtnAiTemizle_Click(object? sender, EventArgs e)
+        {
+            _txtAiYanit.Text = "Merhaba! Yukarıdaki butonlarla tüm ödemelerinizi analiz ettirebilir veya aşağıdaki kutudan doğrudan soru sorabilirsiniz." + Environment.NewLine + Environment.NewLine;
         }
 
         private void AiButonlariniAyarla(bool aktif)
         {
             _btnAiAnaliz.Enabled = aktif;
+            _btnAiTasarruf.Enabled = aktif;
             _btnAiSor.Enabled = aktif;
+            _txtAiSoru.Enabled = aktif;
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)

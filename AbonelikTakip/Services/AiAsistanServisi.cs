@@ -44,7 +44,8 @@ namespace AbonelikTakip.Services
             string veriMetni = OdemeleriMetneCevir(odemeler, aylikButce);
             string prompt = "Aşağıdaki abonelik, fatura ve taksitli ödemeleri incele. " +
                             "Türkçe olarak kısa ve net bir bütçe değerlendirmesi yap, " +
-                            "tasarruf edilebilecek veya gözden geçirilmesi gereken kalemleri madde madde öner:\n\n" +
+                            "tasarruf edilebilecek veya gözden geçirilmesi gereken kalemleri madde madde öner. " +
+                            "Markdown işaretleri (**, *, #) kullanma; sade düz metin ve madde işareti olarak '-' kullan:\n\n" +
                             veriMetni;
 
             return await GeminiCagirAsync(prompt);
@@ -60,7 +61,8 @@ namespace AbonelikTakip.Services
             string veriMetni = OdemeleriMetneCevir(odemeler, aylikButce);
             string prompt = "Kullanıcının ödeme listesi aşağıdadır:\n" + veriMetni +
                             "\nKullanıcının sorusu: " + soru.Trim() +
-                            "\nBu verilere dayanarak Türkçe, kısa ve anlaşılır yanıt ver.";
+                            "\nBu verilere dayanarak Türkçe, kısa ve anlaşılır yanıt ver. " +
+                            "Markdown işaretleri (**, *, #) kullanma; sade düz metin ve madde işareti olarak '-' kullan.";
 
             return await GeminiCagirAsync(prompt);
         }
@@ -68,6 +70,7 @@ namespace AbonelikTakip.Services
         private string OdemeleriMetneCevir(List<OdemeKalemi> odemeler, decimal aylikButce)
         {
             StringBuilder sb = new StringBuilder();
+            sb.AppendLine($"Bugünün Tarihi: {DateTime.Today:dd.MM.yyyy}");
             sb.AppendLine($"Aylık Bütçe Limiti: {aylikButce:F2} TL");
 
             if (odemeler.Count == 0)
@@ -77,6 +80,9 @@ namespace AbonelikTakip.Services
             }
 
             decimal toplamAylik = 0;
+            decimal buAyOdenenToplam = 0;
+            decimal buAyBekleyenToplam = 0;
+
             foreach (OdemeKalemi odeme in odemeler)
             {
                 decimal aylik = odeme.AylikMaliyetHesapla();
@@ -87,10 +93,41 @@ namespace AbonelikTakip.Services
                     kategoriAdi = odeme.Kategori.Ad;
                 }
 
-                sb.AppendLine($"- {odeme.Ad} | Tür: {odeme.OdemeTuru} | Kategori: {kategoriAdi} | Tutar: {odeme.Tutar:F2} TL | Periyot: {odeme.Periyot} | Aylık Maliyet: {aylik:F2} TL | Durum: {odeme.Durum}");
+                DateTime? buAySonOdeme = null;
+                foreach (OdemeKaydi kayit in odeme.OdemeKayitlari)
+                {
+                    if (kayit.OdemeTarihi.Year == DateTime.Today.Year && kayit.OdemeTarihi.Month == DateTime.Today.Month)
+                    {
+                        if (!buAySonOdeme.HasValue || kayit.OdemeTarihi > buAySonOdeme.Value)
+                        {
+                            buAySonOdeme = kayit.OdemeTarihi;
+                        }
+                    }
+                }
+
+                string buAyDurum = "Ödenmedi";
+                if (buAySonOdeme.HasValue)
+                {
+                    buAyDurum = $"Ödendi ({buAySonOdeme.Value:dd.MM.yyyy})";
+                    buAyOdenenToplam += odeme.Tutar;
+                }
+                else if (odeme.Durum == Enums.OdemeDurumu.Aktif)
+                {
+                    buAyBekleyenToplam += aylik;
+                }
+
+                string ekBilgi = string.Empty;
+                if (odeme is TaksitliOdeme taksit)
+                {
+                    ekBilgi = $" | Taksit: {taksit.OdenenTaksitSayisi}/{taksit.ToplamTaksitSayisi}";
+                }
+
+                sb.AppendLine($"- {odeme.Ad} | Tür: {odeme.OdemeTuru} | Kategori: {kategoriAdi} | Tutar: {odeme.Tutar:F2} TL | Periyot: {odeme.Periyot} | Aylık Maliyet: {aylik:F2} TL | Durum: {odeme.Durum} | Bu Ay: {buAyDurum} | Sonraki Ödeme: {odeme.SonrakiOdemeTarihiHesapla():dd.MM.yyyy}{ekBilgi}");
             }
 
             sb.AppendLine($"Toplam Aylık Maliyet: {toplamAylik:F2} TL");
+            sb.AppendLine($"Bu Ay Ödenen Toplam: {buAyOdenenToplam:F2} TL");
+            sb.AppendLine($"Bu Ay Bekleyen (Ödenmemiş) Toplam: {buAyBekleyenToplam:F2} TL");
             return sb.ToString();
         }
 
@@ -103,7 +140,7 @@ namespace AbonelikTakip.Services
 
             try
             {
-                string url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+                string url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
 
                 var govde = new
                 {
@@ -148,7 +185,7 @@ namespace AbonelikTakip.Services
                         if (!string.IsNullOrWhiteSpace(sonuc))
                         {
                             _logServisi.BilgiYaz("Yapay zeka analizi başarıyla alındı.");
-                            return sonuc.Trim();
+                            return YanitiTemizle(sonuc.Trim());
                         }
                     }
                 }
@@ -160,6 +197,31 @@ namespace AbonelikTakip.Services
                 _logServisi.HataYaz($"AI servis istisnası: {ex.Message}");
                 return $"Yapay zeka servisine bağlanılamadı: {ex.Message}";
             }
+        }
+
+        private string YanitiTemizle(string metin)
+        {
+            string temiz = metin.Replace("\r\n", "\n").Replace("\r", "\n");
+            temiz = temiz.Replace("**", string.Empty).Replace("__", string.Empty);
+
+            string[] satirlar = temiz.Split('\n');
+            for (int i = 0; i < satirlar.Length; i++)
+            {
+                string satir = satirlar[i].TrimStart();
+                while (satir.StartsWith("#"))
+                {
+                    satir = satir.Substring(1).TrimStart();
+                }
+
+                if (satir.StartsWith("* "))
+                {
+                    satir = "- " + satir.Substring(2).TrimStart();
+                }
+
+                satirlar[i] = satir;
+            }
+
+            return string.Join(Environment.NewLine, satirlar);
         }
 
         private string? YerelAnahtarOku()

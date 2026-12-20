@@ -71,7 +71,7 @@ namespace AbonelikTakip.Forms
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(560, 650);
+            ClientSize = new Size(560, 660);
 
             int etiketX = 24;
             int kontrolX = 195;
@@ -222,6 +222,8 @@ namespace AbonelikTakip.Forms
 
             Controls.Add(_btnKaydet);
             Controls.Add(_btnIptal);
+            AcceptButton = _btnKaydet;
+            CancelButton = _btnIptal;
         }
 
         private void SatirEkle(string etiketMetni, Control kontrol, int etiketX, int kontrolX, int y, int genislik)

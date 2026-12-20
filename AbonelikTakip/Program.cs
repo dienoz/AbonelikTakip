@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using System.Threading;
 using System.Windows.Forms;
 using AbonelikTakip.Forms;
 using DevExpress.LookAndFeel;
@@ -11,6 +13,10 @@ namespace AbonelikTakip
         [STAThread]
         static void Main()
         {
+            CultureInfo trKultur = new CultureInfo("tr-TR");
+            Thread.CurrentThread.CurrentCulture = trKultur;
+            Thread.CurrentThread.CurrentUICulture = trKultur;
+
             BonusSkins.Register();
             UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI);
 
