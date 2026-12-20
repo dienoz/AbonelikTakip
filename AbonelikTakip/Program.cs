@@ -1,16 +1,21 @@
-namespace AbonelikTakip;
+using System;
+using System.Windows.Forms;
+using AbonelikTakip.Forms;
+using DevExpress.LookAndFeel;
+using DevExpress.UserSkins;
 
-static class Program
+namespace AbonelikTakip
 {
-    /// <summary>
-    ///  The main entry point for the application.
-    /// </summary>
-    [STAThread]
-    static void Main()
+    internal static class Program
     {
-        // To customize application configuration such as set high DPI settings or default font,
-        // see https://aka.ms/applicationconfiguration.
-        ApplicationConfiguration.Initialize();
-        Application.Run(new Form1());
-    }    
+        [STAThread]
+        static void Main()
+        {
+            BonusSkins.Register();
+            UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI);
+
+            ApplicationConfiguration.Initialize();
+            Application.Run(new AnaForm());
+        }
+    }
 }
